@@ -61,7 +61,11 @@ class BatchOptimizeWorker(
     @OptIn(ExperimentalCoroutinesApi::class)
     override suspend fun doWork(): Result {
         val uriStrings = inputData.getStringArray(KEY_URIS) ?: return Result.failure()
-        
+
+        // Promote to foreground immediately so Android/MIUI keep the worker alive in background.
+        createNotificationChannel()
+        setForeground(getForegroundInfo())
+
         // Load configuration from local preferences first
         val config = preferencesRepository.compressionConfig.first()
 
@@ -99,10 +103,6 @@ class BatchOptimizeWorker(
             KEY_CURRENT_FILE to ""
         ))
 
-        // Create notification channel and promote to foreground before long-running work
-        createNotificationChannel()
-        setForeground(getForegroundInfo())
-
         // 3. Collect progress and compress the batch
         try {
             // Respect active coroutine context in collecting flows
@@ -125,13 +125,21 @@ class BatchOptimizeWorker(
 
     private fun buildForegroundInfo(progress: BatchProgress): ForegroundInfo {
         val percentage = if (progress.total > 0) (progress.completed.toFloat() / progress.total * 100).toInt() else 0
-        val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+        val notificationBuilder = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setContentTitle("Optimizing photos…")
             .setContentText("${progress.completed} / ${progress.total} ($percentage%) — ${progress.currentFileName}")
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification)
             .setProgress(progress.total, progress.completed, false)
             .setOngoing(true)
-            .build()
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            notificationBuilder.foregroundServiceBehavior =
+                NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE
+        }
+        val notification = notificationBuilder.build()
         // Define foregroundServiceType to be dataSync as required by Android 14+ API
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(NOTIF_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -165,15 +173,20 @@ class BatchOptimizeWorker(
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Photo Optimization Progress",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Shows live worker status for batch photo resizing"
-            }
             val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(channel)
+            val existing = manager.getNotificationChannel(CHANNEL_ID)
+            if (existing == null || existing.importance < NotificationManager.IMPORTANCE_DEFAULT) {
+                manager.deleteNotificationChannel(CHANNEL_ID)
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    "Photo Optimization Progress",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Shows live worker status for batch photo resizing"
+                    setShowBadge(true)
+                }
+                manager.createNotificationChannel(channel)
+            }
         }
     }
 

@@ -75,6 +75,7 @@ object PlayStoreTestFixtures {
       previewItem = item,
       previewOriginalBitmap = comparisonBitmap(0xFF37474F.toInt(), 0xFF37474F.toInt()),
       previewCompressedBitmap = comparisonBitmap(0xFF37474F.toInt(), 0xFF00897B.toInt()),
+      previewEstimatedSizeBytes = 420_000L,
       isPreviewLoading = false,
       selectedUris = setOf(item.uri),
     )

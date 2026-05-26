@@ -1,8 +1,12 @@
 package com.michael.photo.optimizer
 
+import android.Manifest
 import android.app.Activity
 import android.app.Application
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import androidx.core.content.ContextCompat
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,6 +28,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.michael.photo.optimizer.di.DependencyProvider
 import com.michael.photo.optimizer.feature.PhotoOptimizerEffect
+import com.michael.photo.optimizer.feature.PhotoOptimizerIntent
 import com.michael.photo.optimizer.feature.PhotoOptimizerViewModel
 import com.michael.photo.optimizer.feature.duplicates.DuplicatesScreen
 import com.michael.photo.optimizer.feature.picker.PickerScreen
@@ -71,6 +76,19 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    if (!granted) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Allow notifications to see batch progress while the app is in the background.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    viewModel.dispatch(PhotoOptimizerIntent.OnNotificationPermissionResolved)
+                }
+
                 LaunchedEffect(Unit) {
                     viewModel.effects.collect { effect ->
                         when (effect) {
@@ -95,6 +113,18 @@ class MainActivity : ComponentActivity() {
                             }
                             is PhotoOptimizerEffect.NavigateBack -> {
                                 navController.popBackStack()
+                            }
+                            is PhotoOptimizerEffect.RequestNotificationPermission -> {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        this@MainActivity,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    viewModel.dispatch(PhotoOptimizerIntent.OnNotificationPermissionResolved)
+                                }
                             }
                         }
                     }

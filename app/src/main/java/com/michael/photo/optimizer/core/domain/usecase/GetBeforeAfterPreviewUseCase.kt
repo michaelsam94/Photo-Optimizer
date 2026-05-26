@@ -10,11 +10,17 @@ import com.michael.photo.optimizer.core.util.ImageCompressor
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
+data class PreviewResult(
+    val original: Bitmap,
+    val compressed: Bitmap,
+    val estimatedSizeBytes: Long,
+)
+
 class GetBeforeAfterPreviewUseCase @Inject constructor(
     private val photoRepo: PhotoRepository,
     private val dispatchers: CoroutineDispatchers
 ) {
-    suspend operator fun invoke(item: PhotoItem, config: CompressionConfig): Pair<Bitmap, Bitmap> = 
+    suspend operator fun invoke(item: PhotoItem, config: CompressionConfig): PreviewResult =
         withContext(dispatchers.io) {
             val original = photoRepo.loadFullBitmap(item.uri)
             val bytes = ImageCompressor.compressToBytes(original, config, item.sizeBytes)
@@ -22,6 +28,10 @@ class GetBeforeAfterPreviewUseCase @Inject constructor(
             val compressed = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 ?: original // Fallback to original if failure
 
-            original to compressed
+            PreviewResult(
+                original = original,
+                compressed = compressed,
+                estimatedSizeBytes = bytes.size.toLong(),
+            )
         }
 }

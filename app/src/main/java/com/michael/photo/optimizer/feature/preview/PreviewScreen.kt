@@ -148,10 +148,23 @@ fun PreviewScreen(
                             color = MaterialTheme.colorScheme.secondary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        state.previewCompressedBitmap?.let { bitmap ->
+                        state.previewEstimatedSizeBytes?.let { estimatedBytes ->
                             Text("Format: ${state.config.outputFormat.name}", style = MaterialTheme.typography.bodySmall)
-                            Text("Resolution: ${bitmap.width}x${bitmap.height}", style = MaterialTheme.typography.bodyMedium)
-                            Text("EXIF: ${if (state.config.stripExif) "0 tags (Stipped)" else "Preserved"}", style = MaterialTheme.typography.labelSmall)
+                            Text("Size: ${formatSizeBytes(estimatedBytes)}", style = MaterialTheme.typography.bodyMedium)
+                            state.previewItem?.let { item ->
+                                if (item.sizeBytes > 0 && estimatedBytes < item.sizeBytes) {
+                                    val savings = ((item.sizeBytes - estimatedBytes).toDouble() / item.sizeBytes * 100)
+                                    Text(
+                                        "Saves ~${String.format("%.0f", savings)}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+                            state.previewCompressedBitmap?.let { bitmap ->
+                                Text("Resolution: ${bitmap.width}x${bitmap.height}", style = MaterialTheme.typography.labelSmall)
+                            }
+                            Text("EXIF: ${if (state.config.stripExif) "0 tags (Stripped)" else "Preserved"}", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

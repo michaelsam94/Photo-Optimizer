@@ -1,8 +1,12 @@
 package com.michael.photo.optimizer.feature
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
@@ -53,6 +57,7 @@ data class PhotoOptimizerState(
     val previewItem: PhotoItem? = null,
     val previewOriginalBitmap: Bitmap? = null,
     val previewCompressedBitmap: Bitmap? = null,
+    val previewEstimatedSizeBytes: Long? = null,
     val isPreviewLoading: Boolean = false,
 
     // Processing Batch state
@@ -87,6 +92,7 @@ sealed interface PhotoOptimizerIntent {
 
     // Process intents
     object StartBatchProcessing : PhotoOptimizerIntent
+    object OnNotificationPermissionResolved : PhotoOptimizerIntent
     data class TrackWorkManagerJob(val id: UUID) : PhotoOptimizerIntent
     object CancelBatchProcessing : PhotoOptimizerIntent
 
@@ -105,6 +111,7 @@ sealed interface PhotoOptimizerEffect {
     object NavigateBack : PhotoOptimizerEffect
     object NavigateToDuplicates : PhotoOptimizerEffect
     data class LaunchIntentSender(val intentSender: android.content.IntentSender) : PhotoOptimizerEffect
+    object RequestNotificationPermission : PhotoOptimizerEffect
 }
 
 class PhotoOptimizerViewModel(
@@ -198,9 +205,17 @@ class PhotoOptimizerViewModel(
                 // Recycle bitmaps responsibility to avoid OOMs (Performance Rule 2)
                 _state.value.previewOriginalBitmap?.recycle()
                 _state.value.previewCompressedBitmap?.recycle()
-                _state.update { it.copy(previewItem = null, previewOriginalBitmap = null, previewCompressedBitmap = null) }
+                _state.update {
+                    it.copy(
+                        previewItem = null,
+                        previewOriginalBitmap = null,
+                        previewCompressedBitmap = null,
+                        previewEstimatedSizeBytes = null,
+                    )
+                }
             }
-            is PhotoOptimizerIntent.StartBatchProcessing -> startBatchProcessing()
+            is PhotoOptimizerIntent.StartBatchProcessing -> requestBatchProcessing()
+            is PhotoOptimizerIntent.OnNotificationPermissionResolved -> startBatchProcessing()
             is PhotoOptimizerIntent.TrackWorkManagerJob -> {
                 _state.update { it.copy(workId = intent.id, isActiveBatchInViewModel = false) }
             }
@@ -301,11 +316,12 @@ class PhotoOptimizerViewModel(
             try {
                 // Safely load displaying bitmaps
                 val currentConfig = _state.value.config
-                val (orig, comp) = previewUseCase(item, currentConfig)
+                val preview = previewUseCase(item, currentConfig)
                 _state.update {
                     it.copy(
-                        previewOriginalBitmap = orig,
-                        previewCompressedBitmap = comp,
+                        previewOriginalBitmap = preview.original,
+                        previewCompressedBitmap = preview.compressed,
+                        previewEstimatedSizeBytes = preview.estimatedSizeBytes,
                         isPreviewLoading = false
                     )
                 }
@@ -317,40 +333,51 @@ class PhotoOptimizerViewModel(
         }
     }
 
-    private fun startBatchProcessing() {
-        val uris = _state.value.selectedUris.toList()
-        if (uris.isEmpty()) return
+    private fun resolveProcessingUris(): List<Uri> {
+        val selected = _state.value.selectedUris.toList()
+        if (selected.isNotEmpty()) return selected
+        val previewUri = _state.value.previewItem?.uri ?: return emptyList()
+        return listOf(previewUri)
+    }
 
-        val itemsToProcess = _state.value.photos.filter { uris.contains(it.uri) }
-        val activeConfig = _state.value.config
+    private fun requestBatchProcessing() {
+        val uris = resolveProcessingUris()
+        if (uris.isEmpty()) {
+            viewModelScope.launch {
+                _effects.emit(PhotoOptimizerEffect.ShowSnackbar("No photos selected to process"))
+            }
+            return
+        }
+
+        if (needsNotificationPermission()) {
+            viewModelScope.launch {
+                _effects.emit(PhotoOptimizerEffect.RequestNotificationPermission)
+            }
+            return
+        }
+        startBatchProcessing()
+    }
+
+    private fun needsNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) != PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun startBatchProcessing() {
+        val uris = resolveProcessingUris()
+        if (uris.isEmpty()) return
 
         _state.update { it.copy(viewModelProgress = null, error = null) }
         BatchProgressTracker.clear()
 
-        if (uris.size > 10) {
-            // Section 4.2 - WorkManager for long batches
-            val request = BatchOptimizeWorker.buildRequest(uris)
-            workManager.enqueue(request)
-            _state.update { it.copy(workId = request.id, isActiveBatchInViewModel = false, isProcessing = true) }
-            viewModelScope.launch {
-                _effects.emit(PhotoOptimizerEffect.NavigateToProcessing(request.id, false))
-            }
-        } else {
-            // Section 4.2 - short batch in viewModelScope
-            _state.update { it.copy(isProcessing = true, isActiveBatchInViewModel = true, workId = null) }
-            viewModelScope.launch(dispatchers.default) {
-                _effects.emit(PhotoOptimizerEffect.NavigateToProcessing(null, true))
-                try {
-                    compressBatchUseCase(itemsToProcess, activeConfig).collect { progress ->
-                        _state.update { s ->
-                            s.copy(viewModelProgress = progress)
-                        }
-                    }
-                    _state.update { it.copy(isProcessing = false) }
-                } catch (e: Exception) {
-                    _state.update { it.copy(isProcessing = false, error = e.localizedMessage) }
-                }
-            }
+        val request = BatchOptimizeWorker.buildRequest(uris)
+        workManager.enqueue(request)
+        _state.update { it.copy(workId = request.id, isActiveBatchInViewModel = false, isProcessing = true) }
+        viewModelScope.launch {
+            _effects.emit(PhotoOptimizerEffect.NavigateToProcessing(request.id, false))
         }
     }
 
