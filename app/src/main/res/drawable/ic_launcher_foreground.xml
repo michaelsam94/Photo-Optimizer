@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Photo frame -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M28,34h52a4,4 0,0 1,4 4v32a4,4 0,0 1,-4 4h-52a4,4 0,0 1,-4 -4v-32a4,4 0,0 1,4 -4z" />
+    <!-- Sky -->
+    <path
+        android:fillColor="#FFE8EAF6"
+        android:pathData="M32,38h44v24h-44z" />
+    <!-- Sun -->
+    <path
+        android:fillColor="#FFFFB74D"
+        android:pathData="M64,44m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <!-- Mountains -->
+    <path
+        android:fillColor="#FF7E57C2"
+        android:pathData="M32,62 L46,48 L58,62 Z" />
+    <path
+        android:fillColor="#FF5E35B1"
+        android:pathData="M48,62 L64,50 L76,62 Z" />
+    <!-- Left compress arrow -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M22,54 L30,54 L30,50 L38,58 L30,66 L30,62 L22,62 Z" />
+    <!-- Right compress arrow -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M86,54 L78,54 L78,50 L70,58 L78,66 L78,62 L86,62 Z" />
+    <!-- Savings badge -->
+    <path
+        android:fillColor="#FF26A69A"
+        android:pathData="M62,68m-10,0a10,10 0,1 1,20 0a10,10 0,1 1,-20 0" />
+    <!-- Down arrow on badge (smaller file) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M62,63 L58,69 L66,69 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M58,70h8v2h-8z" />
+</vector>

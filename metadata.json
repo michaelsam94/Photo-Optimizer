@@ -1,0 +1,6 @@
+{
+  "name": "Photo Optimizer",
+  "description": "An offline privacy-first batch photo optimizer and EXIF metadata stripper.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
